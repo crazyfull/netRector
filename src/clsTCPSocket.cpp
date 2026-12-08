@@ -1,4 +1,5 @@
 #include "clsTCPSocket.h"
+#include "clsNetStats.h"
 #include "clsLog.h"
 #include "clsEpollReactor.h"
 #include "clsSocketList.h"
@@ -431,8 +432,10 @@ void TCPSocket::lingerDiscard()
 
     for (int i = 0; i < 64; i++) {
         ssize_t n = ::recv(m_SocketContext.fd, buf, cap, 0);
-        if (n > 0)
+        if (n > 0) {
+            NetStats::addRx(static_cast<uint64_t>(n));
             continue;
+        }
 
         if (n == 0) {
             finalizeClose();
@@ -1069,8 +1072,10 @@ ssize_t TCPSocket::ioRead(char *buf, size_t cap)
     if (m_ssl) {
         ERR_clear_error();
         int n = SSL_read(m_ssl, buf, (int)std::min<size_t>(cap, INT_MAX));
-        if (n > 0)
+        if (n > 0) {
+            NetStats::addRx(static_cast<uint64_t>(n));
             return n;
+        }
 
         switch (SSL_get_error(m_ssl, n)) {
         case SSL_ERROR_WANT_READ:
@@ -1100,8 +1105,10 @@ ssize_t TCPSocket::ioRead(char *buf, size_t cap)
 
     for (;;) {
         ssize_t n = ::recv(m_SocketContext.fd, buf, cap, 0);
-        if (n >= 0)
+        if (n >= 0) {
+            NetStats::addRx(static_cast<uint64_t>(n));
             return n;
+        }
 
         if (errno == EINTR)
             continue;
@@ -1121,8 +1128,10 @@ ssize_t TCPSocket::ioWrite(const void *data, size_t len)
     if (m_ssl) {
         ERR_clear_error();
         int n = SSL_write(m_ssl, data, (int)std::min<size_t>(len, INT_MAX));
-        if (n > 0)
+        if (n > 0) {
+            NetStats::addTx(static_cast<uint64_t>(n));
             return n;
+        }
 
         switch (SSL_get_error(m_ssl, n)) {
         case SSL_ERROR_WANT_WRITE:
@@ -1141,8 +1150,10 @@ ssize_t TCPSocket::ioWrite(const void *data, size_t len)
 
     for (;;) {
         ssize_t n = ::send(m_SocketContext.fd, data, len, MSG_NOSIGNAL | MSG_DONTWAIT);
-        if (n >= 0)
+        if (n >= 0) {
+            NetStats::addTx(static_cast<uint64_t>(n));
             return n > 0 ? n : IO_AGAIN;
+        }
 
         if (errno == EINTR)
             continue;
@@ -1539,6 +1550,8 @@ bool TCPSocket::flushQueue()
             do {
                 n = ::sendfile(m_SocketContext.fd, head->file.fd, &off, head->avail());
             } while (n == -1 && errno == EINTR);
+            if (n > 0)
+                NetStats::addTx(static_cast<uint64_t>(n));
 
             if (n == -1) {
                 if (errno == EAGAIN || errno == EWOULDBLOCK) {
@@ -1684,6 +1697,8 @@ bool TCPSocket::sendFile(int fileFd, off_t offset, size_t len)
             do {
                 n = ::sendfile(m_SocketContext.fd, fileFd, &off, len - sent);
             } while (n == -1 && errno == EINTR);
+            if (n > 0)
+                NetStats::addTx(static_cast<uint64_t>(n));
 
             if (n > 0) {
                 sent += (size_t)n;

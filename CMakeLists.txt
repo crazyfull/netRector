@@ -55,6 +55,7 @@ set(NETRECTOR_PUBLIC_HEADERS
     src/clsServer.h
     src/clsSocketList.h
     src/clsTCPSocket.h
+    src/clsNetStats.h
     src/clsTLSContext.h
     src/clsTimer.h
     src/clsTimerManager.h

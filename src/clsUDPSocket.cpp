@@ -1,4 +1,5 @@
 #include "clsUDPSocket.h"
+#include "clsNetStats.h"
 #include "clsEpollReactor.h"
 #include "clsSocketList.h"
 #include "clsTCPSocket.h"
@@ -182,6 +183,7 @@ bool UDPSocket::sendTo(const void* data, size_t len, const struct sockaddr* to, 
         m_lastError = errno;
         return false;
     }
+    NetStats::addTx(static_cast<uint64_t>(n));
     return true;
 }
 
@@ -263,6 +265,7 @@ void UDPSocket::readAll()
         m_SocketContext.lastActive = m_pReactor->getCachedNow();
 
         for (int i = 0; i < n; i++) {
+            NetStats::addRx(msgs[i].msg_len);
             const uint8_t* data = reinterpret_cast<const uint8_t*>(iovs[i].iov_base);
             const sockaddr* from = reinterpret_cast<const sockaddr*>(&addrs[i]);
             if (m_onDatagram)
